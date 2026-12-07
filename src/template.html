@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Margen con confianza</title>
+<meta name="claude:search" content="Prototipo de una pantalla de márgenes para un software de gestión de restaurantes. Muestra el margen por plato, cuánto se puede confiar en cada número, el histórico de 24 meses con previsión de los próximos tres y sugerencias para la carta según temporada y rentabilidad. Tiene barra lateral, pestañas, filas tipo escandallo y descarga de un Excel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE work: a restaurant back-office web app, the way the restaurateur already sees it
+   IDEA the escandallos/margins screen of a restaurant management SaaS (light grey canvas, white sidebar, row cards, price pills)
+   PICTURE dish rows with cost, PV, profit, margin and change pills; a 27-month sales and margin chart with the forecast shaded
+   COLOUR canvas #f6f6f6, white cards, ink #1c1c1c, electric blue #2b2bf0 for actions and active nav, red #f03e3e rises, green #59b84a drops, amber for "to review"
+   TYPE Open Sans 800 titles and figures, Open Sans text
+   LAYOUT laptop: 210px sidebar + main with tabs; phone: sidebar becomes a scrolling top bar, rows stack */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f6,#121212);--card:light-dark(#fff,#1c1c1c);--row:light-dark(#f3f3f3,#242424);--ink:light-dark(#1c1c1c,#f1f1f1);--mute:light-dark(#77777a,#a3a3a6);--line:light-dark(#ebebeb,#2e2e2e);--blue:light-dark(#2b2bf0,#7b7bff);--onblue:#fff;--red:#f03e3e;--green:light-dark(#4fa83f,#62c752);--amber:light-dark(#8a5d00,#f2c14e);--amberbg:light-dark(#fff1cc,#3b300e);--tag:light-dark(#6e6e72,#4a4a4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;cursor:pointer;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pill{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;border-radius:4px;padding:1px 6px;color:#fff;white-space:nowrap}
+.pill.up{background:var(--red)}.pill.down{background:var(--green)}.pill.flat{background:var(--tag)}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:99px;padding:1px 8px;background:var(--tag);color:#fff;margin:3px 4px 0 0}
+.tag.rev{background:var(--amberbg);color:var(--amber)}
+.up-t{color:var(--red)}.down-t{color:var(--green)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:100vh}
+.side{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.rest{display:flex;align-items:center;gap:8px;padding:14px 14px 10px;font-size:13px;font-weight:600}
+.av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;flex:none}
+.grp{font-size:12px;color:var(--mute);padding:14px 18px 4px}
+.nav a{display:flex;align-items:center;gap:9px;padding:7px 18px;font-size:13.5px;color:var(--ink);text-decoration:none;border-left:3px solid transparent}
+.nav a.on{background:var(--row);border-left-color:var(--blue);font-weight:700}
+.nav .ic{font-size:13px;width:16px;text-align:center}
+.nav .b{margin-left:auto;font-size:11px;font-weight:700;background:var(--amberbg);color:var(--amber);border-radius:99px;padding:0 7px}
+.docs{margin-top:auto;padding:14px 18px;font-size:12px;color:var(--mute)}
+.docs b{color:var(--ink)}
+.bar{height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);transition:width .4s}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.grp,.docs{display:none}.nav{display:flex;overflow-x:auto;padding:0 8px 8px}.nav a{flex:none;border-left:0;border-bottom:3px solid transparent;padding:6px 10px}.nav a.on{border-bottom-color:var(--blue);background:none}}
+</style>
+<div class="app">
+<aside class="side">
+  <div class="rest"><span class="av" style="background:var(--blue)">T</span><span class="av" style="background:#1c1c1c">M</span>Taberna Mar i Muntanya</div>
+  <nav class="nav" aria-label="Secciones">
+    <div class="grp">Negocio</div>
+    <a href="#"><span class="ic">🏠</span>Home</a>
+    <a href="#"><span class="ic">🚀</span>Dashboard</a>
+    <a href="#"><span class="ic">💵</span>Ventas</a>
+    <a href="#"><span class="ic">🍔</span>Escandallos</a>
+    <a href="#" class="on" aria-current="page"><span class="ic">📈</span>Márgenes</a>
+    <div class="grp">Gastos</div>
+    <a href="#"><span class="ic">📄</span>Documentos<span class="b" id="navPend">3</span></a>
+    <a href="#"><span class="ic">✨</span>Conciliación</a>
+    <a href="#"><span class="ic">👷</span>Personal</a>
+    <div class="grp">Compras</div>
+    <a href="#"><span class="ic">🍅</span>Productos</a>
+    <a href="#"><span class="ic">🚚</span>Proveedores</a>
+    <a href="#"><span class="ic">⚠️</span>Incidencias</a>
+  </nav>
+  <div class="docs">Documentos verificados <b class="num" id="docN">41/44</b><div class="bar"><i id="docBar" style="width:93%"></i></div></div>
+</aside>
+
+<main>
+<style>
+main{padding:18px max(2.4vw,16px) 48px;max-width:1240px;width:100%}
+.proto{font-size:12.5px;color:var(--mute);margin:0 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font-size:clamp(24px,2.6vw,30px);font-weight:800}
+.dl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dl small{font-size:12px;color:var(--mute);max-width:26ch;line-height:1.3}
+.blue{background:var(--blue);border-color:var(--blue);color:var(--onblue);font-weight:700}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:14px 0 16px;overflow-x:auto}
+.tabs button{border:0;background:none;border-radius:0;padding:8px 0;font-size:14px;color:var(--mute);border-bottom:2px solid transparent;flex:none;min-height:40px}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
+</style>
+<p class="proto">Prototipo de producto de <b>Lucas Mavignier Madeira</b> para la candidatura de AI Product Maker en haddock. Restaurante, ventas, precios y documentos son datos de ejemplo. No es un producto de haddock.</p>
+<div class="top">
+  <h1>Márgenes</h1>
+  <div class="dl"><small id="dlMsg">Margen por plato, 24 meses de histórico, previsión y sugerencias</small><button class="blue" id="dlBtn">Descargar Excel</button></div>
+</div>
+<div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-t="mes">Noviembre 2026</button>
+  <button role="tab" aria-selected="false" data-t="prev">Histórico y previsión</button>
+  <button role="tab" aria-selected="false" data-t="sug">Sugerencias</button>
+</div>
+
+<style>
+.find{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.find h2{font-size:clamp(19px,2vw,23px);font-weight:800;max-width:40ch;text-wrap:balance}
+.find p{margin:6px 0 0;color:var(--mute);font-size:14px;max-width:70ch}
+.seg{display:inline-flex;background:var(--row);border-radius:9px;padding:3px;gap:3px}
+.seg button{border:0;background:none;font-size:13px;font-weight:600;min-height:36px;padding:4px 12px;border-radius:7px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.k .l{font-size:12.5px;color:var(--mute)}
+.k .v{font-size:clamp(20px,2.2vw,26px);font-weight:800;letter-spacing:-.01em}
+.k .d{font-size:12.5px;margin-top:2px}
+@media(max-width:1000px){.kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="t-mes">
+<div class="find"><div><h2 id="finding"></h2><p id="sub"></p></div>
+  <div class="seg" role="group" aria-label="Qué precios usar"><button id="mAll" aria-pressed="true">Todos los documentos</button><button id="mVer" aria-pressed="false">Solo verificados</button></div></div>
+<div class="kp" id="kpis"></div>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h3{font-size:16px;font-weight:800}
+.panel .cap{font-size:13px;color:var(--mute);margin:3px 0 12px}
+.filt{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.filt input{flex:1;min-width:180px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);color:var(--ink)}
+.filt select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);color:var(--ink);min-height:40px}
+.dr{display:grid;grid-template-columns:46px minmax(0,1.6fr) repeat(5,minmax(0,.7fr));gap:10px;align-items:center;background:var(--row);border-radius:9px;padding:8px 12px 8px 8px;margin-bottom:7px}
+.ph{width:46px;height:40px;border-radius:7px;display:grid;place-items:center;font-size:22px;background:var(--card)}
+.dn{font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:1.25}
+.c .l{font-size:11px;color:var(--mute)}
+.c .v{font-size:14px;font-weight:700}
+.hdr{display:none}
+@media(max-width:1180px){.two{grid-template-columns:1fr}}
+@media(max-width:640px){.dr{grid-template-columns:40px repeat(3,minmax(0,1fr));row-gap:6px}.dr .ph{width:40px;height:36px;font-size:18px;grid-row:span 2}.dr .nm{grid-column:2/-1}.dr .c.x1,.dr .c.x2{display:none}}
+</style>
+<div class="two">
+<div class="panel">
+  <h3>Margen por plato</h3>
+  <p class="cap">Raciones de noviembre. "Var." compara con los precios de compra de octubre. PV sin IVA.</p>
+  <div class="filt"><input id="fq" placeholder="Busca por nombre del plato" aria-label="Busca por nombre del plato"><select id="fs" aria-label="Ordenar"><option value="ch">Más margen perdido</option><option value="mg">Menor margen</option><option value="bb">Más beneficio</option></select></div>
+  <div id="dishes"></div>
+</div>
+
+<style>
+.doc{background:var(--row);border-radius:9px;padding:10px 12px;margin-bottom:8px}
+.doc .t{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
+.doc .s{font-size:12px;font-weight:700;border-radius:99px;padding:1px 8px;align-self:start;white-space:nowrap}
+.doc .s.rev{background:var(--amberbg);color:var(--amber)}.doc .s.ok{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.doc p{margin:3px 0 8px;font-size:13px;color:var(--mute)}
+.doc .imp{color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.acts button{font-size:13px;min-height:36px;padding:4px 10px}
+.draft{font-size:13px;background:var(--card);border-radius:8px;padding:8px 10px;margin-top:8px}
+.ask{margin-top:14px}
+.ask form{display:flex;gap:6px;margin-bottom:8px}
+.ask input{flex:1;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);color:var(--ink)}
+.qs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.qs button{font-size:12.5px;min-height:34px;padding:3px 10px;border-radius:99px}
+.qs button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);font-weight:700}
+.ans{background:var(--row);border-radius:9px;padding:10px 12px;font-size:13.5px}
+.ans p{margin:0 0 6px}.ans p:last-child{margin:0}
+.ans .src{font-size:12px;color:var(--mute)}
+</style>
+<div>
+<div class="panel" id="docs">
+  <h3>¿Puedo fiarme de estos números?</h3>
+  <p class="cap" id="trustCap"></p>
+  <div id="pend"></div>
+  <button id="reset" style="font-size:12.5px;min-height:34px">Deshacer revisiones</button>
+</div>
+<div class="panel ask">
+  <h3>Pregunta a tu asistente</h3>
+  <p class="cap">Responde con los números de esta pantalla y dice cuándo no está seguro.</p>
+  <form id="askF"><input id="q" aria-label="Tu pregunta" placeholder="¿Cómo han ido mis márgenes?"><button class="blue">Preguntar</button></form>
+  <div class="qs" id="qs"></div>
+  <div class="ans" id="ans" aria-live="polite"></div>
+</div>
+</div>
+</div>
+
+<style>
+.hist{margin-top:14px}
+.hr,.hh{display:grid;grid-template-columns:minmax(0,1.8fr) repeat(4,minmax(0,.8fr)) 28px;gap:10px;align-items:center;font-size:13px}
+.hh{color:var(--mute);font-size:12px;padding:0 12px 6px}
+.hr{background:var(--row);border-radius:8px;padding:8px 12px;margin-bottom:6px}
+.hr .r{text-align:right}
+.hh .r{text-align:right}
+@media(max-width:640px){.hr,.hh{grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}.hr .x,.hh .x{display:none}}
+</style>
+<div class="panel hist">
+  <h3>Precios de compra que han cambiado</h3>
+  <p class="cap">Último precio de noviembre frente a octubre y cuánto cuesta al mes con el consumo actual.</p>
+  <div class="hh"><span>Producto</span><span class="r x">Precio oct</span><span class="r">Precio nov</span><span class="r x">Documento</span><span class="r">Impacto/mes</span><span></span></div>
+  <div id="prices"></div>
+</div>
+</section>
+
+<style>
+.fig{position:relative;height:300px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig text{font:12px "Open Sans",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.lg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin-top:8px}
+.lg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.fct{width:100%;border-collapse:collapse;font-size:13px}
+.fct th{font-size:12px;color:var(--mute);font-weight:600;text-align:right;padding:6px 8px}
+.fct th:first-child,.fct td:first-child{text-align:left}
+.fct td{padding:7px 8px;text-align:right;border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mini .fig{height:120px}
+.mini h4{margin:0 0 4px;font-size:13px}
+@media(max-width:760px){.mini{grid-template-columns:1fr}}
+</style>
+<section id="t-prev" hidden>
+<div class="find"><div><h2 id="pFind"></h2><p id="pSub"></p></div></div>
+<div class="kp" id="pk"></div>
+<div class="panel">
+  <h3>Ventas de comida por mes, con la previsión</h3>
+  <p class="cap">Barras: ventas sin IVA. Línea: margen bruto. Las tres últimas barras son previsión con los precios de noviembre.</p>
+  <div class="fig" id="ch1"></div>
+  <div class="lg"><span><i style="background:var(--ink)"></i>Ventas reales</span><span><i style="background:var(--blue);opacity:.45"></i>Ventas previstas</span><span><i style="background:var(--red);height:3px"></i>Margen bruto (eje derecho)</span></div>
+</div>
+<div class="panel" style="margin-top:14px">
+  <h3>Platos que dependen de la temporada</h3>
+  <p class="cap">Raciones por mes, de diciembre de 2024 a la previsión de febrero de 2027.</p>
+  <div class="mini" id="minis"></div>
+</div>
+<div class="panel" style="margin-top:14px">
+  <h3>Previsión de diciembre por plato</h3>
+  <p class="cap">Raciones del mismo mes del año pasado × tendencia del plato (sep.–nov. 2026 frente a sep.–nov. 2025).</p>
+  <div class="scroll"><table class="fct"><thead><tr><th>Plato</th><th>Dic 25</th><th>Tendencia</th><th>Dic 26 previsto</th><th>Ventas</th><th>Beneficio bruto</th></tr></thead><tbody id="fcT"></tbody></table></div>
+</div>
+</section>
+
+<style>
+.sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.sc .h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.sc h3{font-size:15px;font-weight:800}
+.sc p{margin:0;font-size:13.5px}
+.sc .dat{color:var(--mute)}
+.sc .v{font-weight:800;color:var(--green);white-space:nowrap;font-size:14px}
+.sc .k{background:var(--row);color:var(--ink);font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;align-self:flex-start}
+.mx{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.mx .fig{height:330px}
+.mx ul{margin:0;padding-left:18px;font-size:13.5px}.mx li{margin-bottom:6px}
+@media(max-width:900px){.sg,.mx{grid-template-columns:1fr}}
+</style>
+<section id="t-sug" hidden>
+<div class="find"><div><h2 id="sFind"></h2><p>Cada sugerencia sale de los datos de este restaurante. El impacto es aproximado, con las ventas de noviembre, y no se suma entre sí.</p></div></div>
+<div class="panel mx">
+  <div><h3>Ingeniería de menú: popularidad y margen por ración</h3><p class="cap">Septiembre a noviembre de 2026. Postres y platos de temporada van aparte.</p><div class="fig" id="ch2"></div></div>
+  <div id="mxTxt"></div>
+</div>
+<div class="sg" id="sugs"></div>
+</section>
+
+<style>
+.notes{margin-top:26px;border-top:2px solid var(--ink);padding-top:18px}
+.notes h2{font-size:22px;font-weight:800}
+.notes>p{color:var(--mute);margin:6px 0 14px;max-width:72ch}
+.nc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nc h3{font-size:14px;font-weight:800;margin-bottom:6px}
+.nc ul{margin:0;padding-left:16px;font-size:13px}.nc li{margin-bottom:5px}
+@media(max-width:1100px){.nc{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.nc{grid-template-columns:1fr}}
+</style>
+<section class="notes">
+  <h2>Por qué este prototipo</h2>
+  <p>Un margen solo sirve si el dueño se lo cree y sabe qué hacer con él. Esta pantalla responde a "¿cómo van mis márgenes?", "¿puedo fiarme?" y "¿qué cambio en la carta?".</p>
+  <div class="nc">
+    <div class="panel"><h3>El problema</h3><ul><li>Las reseñas negativas públicas repiten tres cosas: documentos mal leídos que hay que corregir, errores y soporte lento, y poco valor visible al principio.</li><li>Si un precio leído está mal, el margen está mal, y el dueño deja de creer en toda la pantalla.</li></ul></div>
+    <div class="panel"><h3>Lo que construí</h3><ul><li>Margen por plato con la causa del cambio.</li><li>Una capa de confianza: qué números dependen de documentos sin verificar, y una cola corta para resolverlos.</li><li>Histórico, previsión y sugerencias de carta según temporada y rentabilidad, con Excel descargable.</li></ul></div>
+    <div class="panel"><h3>Lo que decidí no construir</h3><ul><li>Mejorar la lectura de documentos: es trabajo de los AI Engineers; aquí solo se usa la confianza que ya calcula.</li><li>Cambiar precios de carta automáticamente: el dueño decide, la pantalla le da el número.</li></ul></div>
+    <div class="panel"><h3>Cómo sabría si funciona</h3><ul><li>Coste de producto respaldado por documentos verificados, por cuenta y semana.</li><li>Tiempo hasta revisar un documento que mueve el margen más de 0,5 puntos.</li><li>Tickets por "números que no cuadran" cada 100 cuentas.</li><li>Sugerencias aplicadas y su efecto en el margen al mes siguiente.</li></ul></div>
+  </div>
+</section>
+</main>
+</div>
+
+<script>
+const DATA=__DATA__;
+const XLSX_B64="__XLSX__";
+</script>
+<script>
+{
+const ING={};for(const[k,v]of Object.entries(DATA.ing))ING[k]={n:v[0],u:v[1],oct:v[2],nov:v[3],doc:v[4],nov0:v[3]};
+const DISH=DATA.dish.map(d=>({n:d[0],pv:d[1],u:d[2],r:d[4]}));
+const ICON={"Entrecot con patatas":"🥩","Salmón a la plancha":"🐟","Pulpo a la gallega":"🐙","Calamares a la romana":"🦑","Burrata con tomate":"🧀","Arroz de gambas":"🥘","Pan con tomate":"🍅","Patatas bravas":"🥔","Tortilla de patatas":"🍳","Croquetas de jamón":"🥟","Gazpacho":"🥣","Helado artesano":"🍨","Crema catalana":"🍮"};
+const CAT={"Entrecot con patatas":"Principales","Salmón a la plancha":"Principales","Pulpo a la gallega":"Principales","Arroz de gambas":"Principales","Gazpacho":"Entrantes","Helado artesano":"Postres","Crema catalana":"Postres"};
+const DOCS0={
+ d1:{p:"Pescados Ronda",t:"Factura F-2291 · 18 nov",why:"Lectura dudosa del precio unitario (confianza 62 %). El total cuadra con 21,90 €/kg o con 19,10 €/kg.",opts:[21.9,19.1],ing:"salmon",st:"rev"},
+ d2:{p:"Mariscos del Port",t:"Factura 4471 · 22 nov",why:"Factura sin albarán: no se puede comprobar que llegaran los 38 kg cobrados.",ing:"pulpo",st:"rev"},
+ d3:{p:"Forn Sant Pere",t:"Albaranes de noviembre",why:"Falta la factura del mes. El precio sale solo de los albaranes.",ing:"pan",st:"rev",ask:true}};
+const VBASE=41;
+let docs=JSON.parse(JSON.stringify(DOCS0)),mode="all",lastQ=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=(v,d=2)=>v.toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d})+" €";
+const pct=(v,d=1)=>(v*100).toLocaleString("es-ES",{minimumFractionDigits:d,maximumFractionDigits:d})+" %";
+const pts=v=>(v*100).toLocaleString("es-ES",{minimumFractionDigits:1,maximumFractionDigits:1});
+const n0=v=>Math.round(v).toLocaleString("es-ES");
+const unver=k=>{const d=ING[k].doc;return !!(d&&docs[d].st==="rev")};
+const price=(k,m)=>m==="oct"?ING[k].oct:(m==="ver"&&unver(k))?ING[k].oct:ING[k].nov;
+const cost=(d,m)=>Object.entries(d.r).reduce((s,[k,q])=>s+q*price(k,m),0);
+function totals(m){let s=0,c=0;DISH.forEach(d=>{s+=d.pv*d.u;c+=cost(d,m)*d.u});return{s,c,mg:1-c/s}}
+const use=k=>DISH.reduce((s,d)=>s+(d.r[k]||0)*d.u,0);
+function trust(){let a=0,o=0;for(const k in ING){const v=use(k)*ING[k].nov;a+=v;if(!unver(k))o+=v}return o/a}
+const pend=()=>Object.values(docs).filter(d=>d.st==="rev").length;
+const chg=(v,inv)=>{const up=v>0.00049,dn=v<-0.00049,cls=up?(inv?"down":"up"):dn?(inv?"up":"down"):"flat";return`<span class="pill ${cls}">${up?"▲":dn?"▼":""} ${pts(Math.abs(v))} pts</span>`};
+
+function renderMes(){
+ const cur=mode==="all"?"nov":"ver",T=totals(cur),O=totals("oct"),A=totals("nov"),V=totals("ver"),drop=O.mg-T.mg,np=pend(),tr=trust();
+ const con=Object.keys(ING).map(k=>({k,v:(price(k,cur)-ING[k].oct)*use(k)})).sort((a,b)=>b.v-a.v);
+ const nm=k=>ING[k].n.split(" ")[0].toLowerCase();
+ $("finding").textContent=drop>0.0005?`En noviembre el margen bajó ${pts(drop)} puntos, sobre todo por el ${nm(con[0].k)} y el ${nm(con[1].k)}`:"En noviembre el margen se mantuvo estable";
+ $("sub").textContent=np?`Con todos los documentos, el margen bruto es ${pct(A.mg)}; solo con los verificados, ${pct(V.mg)}. ${np===1?"Queda 1 documento por revisar que explica":"Quedan "+np+" documentos por revisar que explican"} la diferencia.`:`Todos los precios de noviembre están verificados. El margen bruto es ${pct(A.mg)}.`;
+ const lo=Math.min(A.mg,V.mg),hi=Math.max(A.mg,V.mg),rng=np&&mode==="all"&&hi-lo>=0.0005;
+ $("kpis").innerHTML=[["Ventas de comida",eur(T.s,0),"noviembre, sin IVA",""],["Coste de producto",pct(T.c/T.s),`${drop>0?"▲":"▼"} ${pts(Math.abs(drop))} pts vs precios de octubre`,drop>0?"up-t":"down-t"],["Margen bruto",rng?`${pts(lo)}–${pct(hi)}`:pct(T.mg),rng?"rango según documentos pendientes":"con los precios actuales",""],["Coste respaldado por documentos verificados",pct(tr,0),np?`${np} ${np===1?"documento pendiente":"documentos pendientes"}`:"todo verificado",""]].map(([l,v,d,c])=>`<div class="k"><div class="l">${l}</div><div class="v num">${v}</div><div class="d ${c}">${d}</div></div>`).join("");
+ const q=$("fq").value.trim().toLowerCase(),so=$("fs").value;
+ let rows=DISH.map(d=>{const co=cost(d,cur),o=1-cost(d,"oct")/d.pv,n=1-co/d.pv;return{d,co,o,n,ch:n-o,bb:(d.pv-co)*d.u,risky:Object.keys(d.r).filter(unver)}}).filter(r=>!q||r.d.n.toLowerCase().includes(q));
+ rows.sort(so==="ch"?(a,b)=>a.ch-b.ch:so==="mg"?(a,b)=>a.n-b.n:(a,b)=>b.bb-a.bb);
+ $("dishes").innerHTML=rows.length?rows.map(r=>`<div class="dr"><div class="ph" aria-hidden="true">${ICON[r.d.n]||"🍽️"}</div>
+  <div class="nm"><div class="dn">${esc(r.d.n)}</div><span class="tag">${CAT[r.d.n]||"Tapas"}</span><span class="tag">${n0(r.d.u)} raciones</span>${mode==="all"&&r.risky.length?`<span class="tag rev">Precio de ${r.risky.map(nm).join(" y ")} por revisar</span>`:""}</div>
+  <div class="c x1"><div class="l">Coste plato</div><div class="v num">${eur(r.co)}</div></div>
+  <div class="c x2"><div class="l">Precio venta</div><div class="v num">${eur(r.d.pv)}</div></div>
+  <div class="c"><div class="l">Beneficio</div><div class="v num">${eur(r.d.pv-r.co)}</div></div>
+  <div class="c"><div class="l">Margen</div><div class="v num">${pct(r.n,0)}</div></div>
+  <div class="c"><div class="l">Var. vs oct</div><div class="v">${chg(r.ch,true)}</div></div></div>`).join(""):`<p class="cap">Ningún plato coincide con "${esc(q)}".</p>`;
+ $("trustCap").textContent=np?`${pct(tr,0)} del coste de producto de noviembre viene de documentos verificados. ${np===1?"Este documento cambia":"Estos "+np+" documentos cambian"} el margen; empieza por el de arriba.`:"Todo el coste de producto de noviembre viene de documentos verificados.";
+ const pl=Object.entries(docs).map(([id,d])=>({id,d,k:d.ing,imp:(ING[d.ing].nov-ING[d.ing].oct)*use(d.ing)})).sort((a,b)=>(b.d.st==="rev")-(a.d.st==="rev")||b.imp-a.imp);
+ $("pend").innerHTML=pl.map(({id,d,k,imp})=>{const done=d.st!=="rev";let a="";
+  if(!done)a=d.opts?d.opts.map((o,i)=>`<button class="${i?"":"blue"}" data-a="opt" data-id="${id}" data-v="${o}">Es ${eur(o)}/${ING[k].u}</button>`).join(""):`<button class="blue" data-a="ok" data-id="${id}">${d.ask?"Confirmar precio":"Marcar como recibido"}</button>`+(d.ask?`<button data-a="ask" data-id="${id}">${d.asked?"Factura pedida":"Pedir factura"}</button>`:"");
+  return`<div class="doc"><div class="t"><span>${d.p}</span><span class="s ${done?"ok":"rev"}">${done?"Verificado":"Por revisar"}</span></div><p>${d.t}. ${done?(d.note||"Revisado por ti."):d.why}</p>${done?"":`<p class="imp">${ING[k].n}: ${eur(ING[k].nov)}/${ING[k].u} (antes ${eur(ING[k].oct)}). Pesa <b class="num">${eur(imp,0)}</b> en el coste del mes.</p>`}<div class="acts">${a}</div>${d.asked&&!done?`<div class="draft">Mensaje enviado a ${d.p}: "Hola, nos falta la factura de noviembre de los albaranes 1102 a 1129. ¿Nos la podéis enviar? Gracias."</div>`:""}</div>`}).join("");
+ const v=VBASE+3-np;$("docN").textContent=`${v}/44`;$("docBar").style.width=(v/44*100)+"%";$("navPend").textContent=np;$("navPend").hidden=!np;
+ const pr=Object.keys(ING).filter(k=>ING[k].nov!==ING[k].oct).map(k=>({k,i:ING[k],m:(ING[k].nov-ING[k].oct)*use(k)})).sort((a,b)=>b.m-a.m);
+ $("prices").innerHTML=pr.map(({k,i,m})=>{const r=i.nov/i.oct-1,up=r>0;return`<div class="hr"><span><b>${i.n}</b></span><span class="r num x">${eur(i.oct)}/${i.u}</span><span class="r"><span class="pill ${up?"up":"down"} num">${up?"▲":"▼"} ${eur(i.nov)}</span></span><span class="r x">${unver(k)?'<span class="tag rev">Por revisar</span>':'<span class="tag" style="background:var(--green)">Verificado</span>'}</span><span class="r num ${up?"up-t":"down-t"}" style="font-weight:700">${up?"+":"−"}${eur(Math.abs(m),0)}</span><span aria-hidden="true" style="color:var(--mute)">↗</span></div>`}).join("");
+ if(lastQ!==null)answer(lastQ);
+}
+const QS=["¿Cómo han ido mis márgenes este mes?","¿Qué plato ha perdido más margen?","¿Puedo fiarme de estos números?","¿Qué cambio en la carta para diciembre?"];
+function answer(i){lastQ=i;const A=totals("nov"),V=totals("ver"),O=totals("oct"),np=pend(),tr=trust();let h="";
+ const tp=Object.values(docs).filter(d=>d.st==="rev").sort((a,b)=>(ING[b.ing].nov-ING[b.ing].oct)*use(b.ing)-(ING[a.ing].nov-ING[a.ing].oct)*use(a.ing))[0];
+ const tpT=tp?(tp.opts?`la factura de ${ING[tp.ing].n.split(" ")[0].toLowerCase()} de ${tp.p}`:`el documento de ${tp.p}`):"";
+ if(i===0){const top=Object.keys(ING).map(k=>({k,v:(ING[k].nov-ING[k].oct)*use(k)})).sort((a,b)=>b.v-a.v).slice(0,3);
+  h=`<p>Tu margen bruto de comida en noviembre es <b>${pct(A.mg)}</b>, ${pts(O.mg-A.mg)} puntos menos que con los precios de octubre. Vendiste ${eur(A.s,0)} y el producto te costó ${eur(A.c,0)}.</p><p>La bajada viene de compras, no de ventas. Lo que más pesa: ${top.map(x=>ING[x.k].n.toLowerCase()+" (+"+eur(x.v,0)+")").join(", ")}.</p>`+(np?`<p class="src">Confianza: ${pct(tr,0)} del coste está verificado. Solo con lo verificado, el margen es ${pct(V.mg)}. Revisa primero ${tpT}.</p>`:`<p class="src">Todos los precios de noviembre están verificados.</p>`)}
+ else if(i===1){const r=DISH.map(d=>({d,c:(1-cost(d,"nov")/d.pv)-(1-cost(d,"oct")/d.pv)})).sort((a,b)=>a.c-b.c)[0],d=r.d,dc=cost(d,"nov")-cost(d,"oct"),np2=Math.ceil((d.pv+dc)*10)/10;
+  h=`<p><b>${d.n}</b>: pierde ${pts(-r.c)} puntos y queda en ${pct(1-cost(d,"nov")/d.pv)}. El coste por ración subió ${eur(dc)}.</p><p>Con un PV de ${eur(np2)} ganarías los mismos euros por ración que en octubre.</p>`+(Object.keys(d.r).some(unver)?`<p class="src">Ojo: usa un precio sin verificar. Confírmalo antes de tocar la carta.</p>`:`<p class="src">Calculado con precios verificados.</p>`)}
+ else if(i===2){h=np?`<p>En gran parte sí: <b>${pct(tr,0)}</b> del coste de producto viene de documentos verificados.</p><p>${np===1?"Queda 1 por revisar":"Quedan "+np+" por revisar"}. El más importante es ${tpT}. ${Math.abs(A.mg-V.mg)<0.0005?`Su efecto es mínimo: ${pct(A.mg)} en cualquier caso.`:`Hasta revisarlos, el margen está entre ${pct(Math.min(A.mg,V.mg))} y ${pct(Math.max(A.mg,V.mg))}.`}</p>`:`<p>Sí. Todo el coste de noviembre sale de documentos verificados, así que el ${pct(A.mg)} es firme.</p>`}
+ else{const s=DATA.sug;h=`<p>Para diciembre, tres cambios con los datos de tu restaurante:</p><p>1. ${s[0].t}.<br>2. ${s[2].t}.<br>3. ${s[1].t}.</p><p class="src">Detalle e impacto en la pestaña Sugerencias.</p>`}
+ $("ans").innerHTML=`<p class="src">${QS[i]}</p>`+h;[...$("qs").children].forEach((b,j)=>b.setAttribute("aria-pressed",j===i))}
+
+function svgEl(box,fn){const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(W<40||H<40)return;box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img">${fn(W,H)}</svg>`};const ro=new ResizeObserver(draw);ro.observe(box);return draw}
+function renderPrev(){
+ const M=DATA.monthly,F=DATA.fc,last=M[M.length-1],ly=M[M.length-13],dec=F[0],dly=M[12];
+ $("pFind").textContent=`Diciembre debería vender unos ${eur(dec.s,0)}, un ${pct(dec.s/dly.s-1,0)} más que hace un año, pero con ${pts(dly.mg-dec.mg)} puntos menos de margen`;
+ $("pSub").textContent=`Las ventas crecen sobre el año pasado. El margen bruto lleva un año bajando por los precios de compra: de ${pct(ly.mg)} en noviembre de 2025 a ${pct(last.mg)} en noviembre de 2026.`;
+ const q3=F.reduce((s,f)=>s+f.s,0),q3b=F.reduce((s,f)=>s+f.s-f.c,0);
+ $("pk").innerHTML=[["Ventas previstas dic–feb",eur(q3,0),"comida, sin IVA"],["Beneficio bruto previsto dic–feb",eur(q3b,0),"con precios de noviembre"],["Margen bruto previsto",pct(dec.mg),"si no cambian precios ni carta"],["Ventas últimos 12 meses",eur(M.slice(12).reduce((s,m)=>s+m.s,0),0),`${pct(M.slice(12).reduce((s,m)=>s+m.s,0)/M.slice(0,12).reduce((s,m)=>s+m.s,0)-1,0)} sobre los 12 anteriores`]].map(([l,v,d])=>`<div class="k"><div class="l">${l}</div><div class="v num">${v}</div><div class="d">${d}</div></div>`).join("");
+ const all=[...M.map(m=>({...m,f:0})),...F.map(f=>({lab:f.lab,s:f.s,c:f.c,mg:f.mg,f:1}))];
+ svgEl($("ch1"),(W,H)=>{const l=46,r=44,t=12,b=26,iw=W-l-r,ih=H-t-b,n=all.length,bw=iw/n,mx=Math.ceil(Math.max(...all.map(a=>a.s))/10000)*10000,m0=.72,m1=.78;
+  const y=v=>t+ih-v/mx*ih,ym=v=>t+ih-(v-m0)/(m1-m0)*ih;let s="";
+  for(let v=0;v<=mx;v+=20000)s+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v/1000}k €</text>`;
+  [.72,.75,.78].forEach(v=>s+=`<text x="${W-r+6}" y="${ym(v)+4}">${Math.round(v*100)} %</text>`);
+  all.forEach((a,i)=>{const x=l+i*bw+bw*.15;s+=`<rect x="${x}" y="${y(a.s)}" width="${bw*.7}" height="${t+ih-y(a.s)}" rx="2" fill="${a.f?"var(--blue)":"var(--ink)"}" opacity="${a.f?.45:.85}"><title>${a.lab}: ${eur(a.s,0)} · margen ${pct(a.mg)}</title></rect>`;
+   if(i%(W<560?6:3)===0||i===n-1)s+=`<text x="${l+i*bw+bw/2}" y="${H-8}" text-anchor="middle">${a.lab}</text>`});
+  s+=`<polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${all.map((a,i)=>`${l+i*bw+bw/2},${ym(a.mg)}`).join(" ")}"/>`;
+  const li=n-4;s+=`<circle cx="${l+li*bw+bw/2}" cy="${ym(all[li].mg)}" r="4" fill="var(--red)"/><text x="${l+li*bw+bw/2}" y="${ym(all[li].mg)-10}" text-anchor="middle" style="fill:var(--red);font-weight:700">${pct(all[li].mg)}</text>`;
+  return s})();
+ const S=["Helado artesano","Gazpacho","Crema catalana"];
+ $("minis").innerHTML=S.map((d,i)=>`<div><h4>${ICON[d]} ${d}</h4><div class="fig" id="mi${i}"></div></div>`).join("");
+ S.forEach((d,i)=>{const v=[...DATA.hist.filter(h=>h.d===d).map(h=>h.u),...F.map(f=>f.rows.find(r=>r.d===d).u)];
+  svgEl($("mi"+i),(W,H)=>{const t=14,b=18,mx=Math.max(...v),bw=W/v.length;let s="";v.forEach((u,j)=>{const h=(H-t-b)*u/mx;s+=`<rect x="${j*bw+1}" y="${H-b-h}" width="${bw-2}" height="${h}" rx="1.5" fill="${j>=24?"var(--blue)":"var(--ink)"}" opacity="${j>=24?.45:.75}"><title>${j<24?DATA.months[j]:F[j-24].lab}: ${u} raciones</title></rect>`});
+   const pk=v.indexOf(mx);s+=`<text x="${Math.min(W-4,Math.max(4,pk*bw+bw/2))}" y="${t-3}" text-anchor="middle" style="font-weight:700;fill:var(--ink)">${mx}</text><text x="0" y="${H-4}">dic 24</text><text x="${W}" y="${H-4}" text-anchor="end">feb 27</text>`;return s})()});
+ $("fcT").innerHTML=dec.rows.slice().sort((a,b)=>(b.u*(b.pv-b.c))-(a.u*(a.pv-a.c))).map(r=>{const tr=r.r-1;return`<tr><td>${ICON[r.d]} ${r.d}</td><td class="num">${n0(r.ly)}</td><td><span class="pill ${tr>0.005?"down":tr<-0.005?"up":"flat"} num">${tr>=0?"+":"−"}${Math.abs(tr*100).toFixed(0)} %</span></td><td class="num"><b>${n0(r.u)}</b></td><td class="num">${eur(r.u*r.pv,0)}</td><td class="num">${eur(r.u*(r.pv-r.c),0)}</td></tr>`}).join("")+`<tr><td><b>Total</b></td><td class="num"><b>${n0(dec.rows.reduce((s,r)=>s+r.ly,0))}</b></td><td></td><td class="num"><b>${n0(dec.rows.reduce((s,r)=>s+r.u,0))}</b></td><td class="num"><b>${eur(dec.s,0)}</b></td><td class="num"><b>${eur(dec.s-dec.c,0)}</b></td></tr>`;
+}
+function renderSug(){
+ const S=DATA.sug,tot=S.reduce((s,x)=>s+(x.v||0),0);
+ $("sFind").textContent=`${S.length} cambios para diciembre; los que se pueden cuantificar suman hasta ${eur(tot,0)} al mes de beneficio bruto`;
+ $("sugs").innerHTML=S.map((s,i)=>`<article class="sc"><div class="h"><span class="k">${esc(s.k)}</span>${s.v?`<span class="v num">+${eur(s.v,0)}/mes</span>`:""}</div><h3>${i+1}. ${esc(s.t)}</h3><p class="dat">${esc(s.x)}</p><p>${esc(s.a)}</p></article>`).join("");
+ const me=DATA.me,avg=DATA.avgcm,th=.7/me.length;
+ svgEl($("ch2"),(W,H)=>{const l=44,r=14,t=14,b=34,iw=W-l-r,ih=H-t-b,xm=Math.ceil(Math.max(...me.map(m=>m.share))*100/5)*5/100,ymx=Math.ceil(Math.max(...me.map(m=>m.cm))/5)*5;
+  const x=v=>l+v/xm*iw,y=v=>t+ih-v/ymx*ih;let s="";
+  const q=[["Enigma",l,t],["Estrella",x(th),t],["Perro",l,y(avg)],["Caballo de batalla",x(th),y(avg)]];
+  s+=`<rect x="${x(th)}" y="${t}" width="${W-r-x(th)}" height="${y(avg)-t}" fill="var(--green)" opacity=".08"/><rect x="${x(th)}" y="${y(avg)}" width="${W-r-x(th)}" height="${t+ih-y(avg)}" fill="var(--red)" opacity=".06"/>`;
+  s+=`<line x1="${x(th)}" x2="${x(th)}" y1="${t}" y2="${t+ih}" stroke="var(--mute)" stroke-dasharray="4 4"/><line x1="${l}" x2="${W-r}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  q.forEach(([n,qx,qy])=>s+=`<text x="${qx+6}" y="${qy+14}" style="font-weight:700;fill:var(--ink)">${n}</text>`);
+  for(let v=0;v<=ymx;v+=5)s+=`<text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v} €</text>`;
+  s+=`<text x="${l}" y="${H-4}">menos pedido</text><text x="${W-r}" y="${H-4}" text-anchor="end">más pedido →</text>`;
+  const placed=[];me.slice().sort((a,b)=>b.cm-a.cm).forEach(m=>{const cx=x(m.share),cy=y(m.cm),lbl=m.d.split(" ")[0]+(m.d.includes("gambas")?" gambas":""),right=cx<W-110;let ly=cy+4;
+   while(placed.some(p=>Math.abs(p.y-ly)<14&&Math.abs(p.x-cx)<110))ly+=14;placed.push({x:cx,y:ly});
+   s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="var(--blue)"><title>${m.d}: ${pct(m.share,1)} de raciones, ${eur(m.cm)} por ración</title></circle><text x="${cx+(right?9:-9)}" y="${ly}" text-anchor="${right?"start":"end"}" style="fill:var(--ink)">${lbl}</text>`});
+  return s})();
+ const g=c=>me.filter(m=>m.cat===c).map(m=>m.d).join(", ")||"ninguno";
+ $("mxTxt").innerHTML=`<ul><li><b>Estrellas</b> (mantener y cuidar): ${g("Estrella")}.</li><li><b>Enigmas</b> (dejan mucho, se piden poco; dar visibilidad): ${g("Enigma")}.</li><li><b>Caballos de batalla</b> (se piden mucho, dejan poco; revisar precio o receta): ${g("Caballo de batalla")}.</li><li><b>Perros</b>: ${g("Perro")}.</li></ul><p class="cap">Margen de contribución medio: ${eur(avg)} por ración. Umbral de popularidad: ${pct(th,1)} de las raciones.</p>`;
+}
+
+$("qs").innerHTML=QS.map((q,i)=>`<button data-q="${i}">${q}</button>`).join("");
+$("qs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)answer(+b.dataset.q)});
+$("askF").addEventListener("submit",e=>{e.preventDefault();const t=$("q").value.toLowerCase();
+ if(/fi(ar|o)|confi|verific|segur/.test(t))answer(2);else if(/carta|diciembre|cambi|suger|temporada/.test(t))answer(3);else if(/plato|cu[aá]l|perdido|peor/.test(t))answer(1);else if(/margen|mes|c[oó]mo/.test(t)||!t)answer(0);
+ else{lastQ=null;$("ans").innerHTML="<p>En este prototipo respondo a cuatro preguntas sobre márgenes, confianza y carta. Prueba una de las de arriba.</p>"}});
+$("pend").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=docs[b.dataset.id];
+ if(b.dataset.a==="opt"){const v=+b.dataset.v;ING[d.ing].nov=v;d.st="ok";d.note=`Precio confirmado: ${eur(v)}/${ING[d.ing].u}.`}else if(b.dataset.a==="ok")d.st="ok";else if(b.dataset.a==="ask")d.asked=true;renderMes()});
+$("reset").addEventListener("click",()=>{docs=JSON.parse(JSON.stringify(DOCS0));for(const k in ING)ING[k].nov=ING[k].nov0;renderMes()});
+const setMode=m=>{mode=m;$("mAll").setAttribute("aria-pressed",m==="all");$("mVer").setAttribute("aria-pressed",m==="ver");renderMes()};
+$("mAll").addEventListener("click",()=>setMode("all"));$("mVer").addEventListener("click",()=>setMode("ver"));
+$("fq").addEventListener("input",renderMes);$("fs").addEventListener("change",renderMes);
+const tabs=[...document.querySelectorAll(".tabs button")];
+const showTab=t=>{tabs.forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));["mes","prev","sug"].forEach(x=>$("t-"+x).hidden=x!==t);try{localStorage.setItem("mc-tab",t)}catch(e){}};
+tabs.forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.t)));
+renderMes();renderPrev();renderSug();
+try{const t=localStorage.getItem("mc-tab");if(t&&$("t-"+t))showTab(t)}catch(e){}
+let dl=null;
+(async()=>{try{dl=await window.claude?.use?.("downloads")}catch(e){dl=null}})();
+$("dlBtn").addEventListener("click",async()=>{
+ const bin=atob(XLSX_B64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ if(!dl){try{const url=URL.createObjectURL(new Blob([u],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),a=document.createElement("a");a.href=url;a.download="Margenes y prevision - Taberna Mar i Muntanya.xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);$("dlMsg").textContent="Excel descargado."}catch(e){$("dlMsg").textContent="No se pudo descargar en esta vista."}return}
+ try{await dl.save({filename:"Margenes y prevision - Taberna Mar i Muntanya.xlsx",data:u});$("dlMsg").textContent="Excel descargado. Datos de noviembre tal como llegaron, sin tus revisiones de esta pantalla."}
+ catch(e){$("dlMsg").textContent=e&&e.code==="declined"?"Descarga cancelada.":"No se pudo descargar en esta vista."}});
+}
+</script>
+</body>
+</html>
