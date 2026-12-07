@@ -1,6 +1,6 @@
-# Margen con confianza
+# Margen al Día
 
-A product prototype for restaurant owners: a margins screen that also says **how much each number can be trusted**, plus 24 months of history, a 3-month forecast and menu suggestions.
+**Margen al Día** is a product prototype for restaurant owners: a margins screen that also says **how much each number can be trusted**, plus 24 months of history, a 3-month forecast and menu suggestions.
 
 Built by Lucas Mavignier Madeira as part of my application for the **AI Product Maker** role at haddock. All restaurant data (dishes, sales, prices, documents) is sample data. This is not a haddock product.
 
